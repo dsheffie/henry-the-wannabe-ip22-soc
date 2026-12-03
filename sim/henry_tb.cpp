@@ -93,8 +93,10 @@ static void ckpt_copy(const char *from, const char *to) {
 #include "enet_service.h"   // host-side ethernet tap service (enet_shim.sv contract)
 #include "ring_service.h"   // staging-ring servicer, SAME source as the board driver
 #include "gio_service.h"    // ARM-served GIO window servicer, SAME source as the board driver
-#include "sgi_newport.hh"
-#include "sgi_ps2.hh"
+/* the driver's Newport/8042 (the board runs these); r9999 carries its own indysim
+ * copies under the same names, and -I$(R9999) comes first */
+#include "../ultra96v2_driver/sgi_newport.hh"
+#include "../ultra96v2_driver/sgi_ps2.hh"
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>

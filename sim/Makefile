@@ -23,7 +23,7 @@ TOP        = henry_soc
 # Lockstep co-sim checker: r9999's embedded interp (RTL-agnostic ISS) linked in
 # as the golden model.  These .cc live in the core tree; compiled with the same
 # ThinLTO as the model objects and added to the final link.
-INTERP     = interpret loadelf disassemble helper saveState sparse_mem sgi_hpc sgi_mc sgi_scc
+INTERP     = interpret loadelf disassemble helper saveState sparse_mem sgi_hpc sgi_mc sgi_scc sgi_scsi sgi_seeq qcow2_reader
 INTERP_CC  = $(addprefix $(R9999)/,$(addsuffix .cc,$(INTERP)))
 
 KERNEL    ?= /home/dsheffie/code/chd-dumper/extracted/unix
@@ -79,10 +79,10 @@ endif
 obj_dir/.verilated: $(wildcard $(RTL)/*.sv $(RTL)/*.vh) $(wildcard $(R9999)/*.sv $(R9999)/*.vh) Makefile
 	# Pass the golden-ISS .cc to Verilator's --exe so it compiles them (RTL-agnostic)
 	# alongside henry_tb.cpp into obj_dir/*.o.
-	$(VERILATOR) $(VFLAGS) $(RTL)/henry_soc.sv henry_tb.cpp $(DRIVER)/sgi_newport.cc $(DRIVER)/sgi_ps2.cc $(INTERP_CC)
+	$(VERILATOR) $(VFLAGS) $(RTL)/henry_soc.sv henry_tb.cpp $(DRIVER)/sgi_newport.cc $(DRIVER)/sgi_ps2.cc iss_shim.cc $(INTERP_CC)
 	@touch $@
 
-obj_dir/henry_tb: obj_dir/.verilated henry_tb.cpp $(wildcard $(DRIVER)/*_service.h $(DRIVER)/henry_scsi.h $(DRIVER)/sgi_newport.* $(DRIVER)/sgi_ps2.*) $(INTERP_CC) $(wildcard $(R9999)/*.hh)
+obj_dir/henry_tb: obj_dir/.verilated henry_tb.cpp iss_shim.cc $(wildcard $(DRIVER)/*_service.h $(DRIVER)/henry_scsi.h $(DRIVER)/sgi_newport.* $(DRIVER)/sgi_ps2.*) $(INTERP_CC) $(wildcard $(R9999)/*.hh)
 	# LTO dropped from the COMPILES (per dsheffie) -- the clang-14/16 mismatch +
 	# ar-archive relink was the whole build headache; clang-16 is forced end-to-end
 	# so a core-only edit reliably lands via a plain `make`.  The LINK, however,
