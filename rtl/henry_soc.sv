@@ -1038,13 +1038,10 @@ module henry_soc
     * a tie: a held CPU load waits on it, while the fill engine only runs at boot. */
    logic r_m2_busy, n_m2_busy;
    logic r_m2_mc, n_m2_mc;
-   logic t_m2_mc;
+   /* a wire: the always_comb below reads w_trace_req_valid, which muxes on w_m2_mc */
+   wire  w_m2_mc;
 `ifndef ENABLE_DRAM_TRACE
-   /* own block: the one below reads w_trace_req_valid, which muxes on t_m2_mc */
-   always_comb
-     begin
-        t_m2_mc   = r_m2_busy ? r_m2_mc : (~w_gio_req_valid & w_mcdma_req_valid);
-     end // always_comb
+   assign w_m2_mc = r_m2_busy ? r_m2_mc : (~w_gio_req_valid & w_mcdma_req_valid);
    always_comb
      begin
         n_m2_busy = r_m2_busy;
@@ -1056,20 +1053,20 @@ module henry_soc
         else if(w_trace_req_valid)
           begin
              n_m2_busy = 1'b1;
-             n_m2_mc   = t_m2_mc;
+             n_m2_mc   = w_m2_mc;
           end
      end // always_comb
-   assign w_trace_req_valid      = t_m2_mc ? w_mcdma_req_valid      : w_gio_req_valid;
-   assign w_trace_req_addr       = t_m2_mc ? w_mcdma_req_addr       : w_gio_req_addr;
-   assign w_trace_req_opcode     = t_m2_mc ? 5'd7                   : w_gio_req_opcode;
-   assign w_trace_req_store_data = t_m2_mc ? {384'd0, w_mcdma_req_store_data} : w_gio_req_store_data;
-   assign w_trace_req_mask       = t_m2_mc ? 16'hffff               : w_gio_req_mask;
-   assign w_gio_rsp_valid        = w_arb_rsp_valid[2] & ~t_m2_mc;
-   assign w_mcdma_rsp_valid      = w_arb_rsp_valid[2] &  t_m2_mc;
+   assign w_trace_req_valid      = w_m2_mc ? w_mcdma_req_valid      : w_gio_req_valid;
+   assign w_trace_req_addr       = w_m2_mc ? w_mcdma_req_addr       : w_gio_req_addr;
+   assign w_trace_req_opcode     = w_m2_mc ? 5'd7                   : w_gio_req_opcode;
+   assign w_trace_req_store_data = w_m2_mc ? {384'd0, w_mcdma_req_store_data} : w_gio_req_store_data;
+   assign w_trace_req_mask       = w_m2_mc ? 16'hffff               : w_gio_req_mask;
+   assign w_gio_rsp_valid        = w_arb_rsp_valid[2] & ~w_m2_mc;
+   assign w_mcdma_rsp_valid      = w_arb_rsp_valid[2] &  w_m2_mc;
 `else
+   assign w_m2_mc = 1'b0;
    always_comb
      begin
-        t_m2_mc   = 1'b0;
         n_m2_busy = 1'b0;
         n_m2_mc   = 1'b0;
      end // always_comb
