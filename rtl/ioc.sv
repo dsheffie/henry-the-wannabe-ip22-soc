@@ -8,6 +8,7 @@
 // (from r9999 sgi_hpc.cc + sgi_scc.cc).  Line base `offs` is 16-byte aligned.
 // -----------------------------------------------------------------------------
 module ioc
+  #(parameter int CLK_MHZ = 100)   // core clock; the PIT divides it down to exactly 1 MHz
    (input  logic         clk,
     input  logic         reset,
     input  logic         sel,
@@ -48,7 +49,7 @@ module ioc
    // (kernel asm/sgi/ioc.h: "Unlike in PCs it's clocked at exactly 1MHz",
    // SGINT_TIMER_CLOCK = 1000000). Both IRIX and Linux dosample calibration assume
    // 1 MHz (mips_hpt_frequency = CP0-Count-delta / (PIT-count / 1 MHz)). So clock
-   // the down-count at 1 MHz: divide the 100 MHz core clock by 100. A wrong rate
+   // the down-count at 1 MHz: divide the core clock by CLK_MHZ. A wrong rate
    // (the old /8 = 12.5 MHz) corrupts the calibration -> Linux timekeeping_advance
    // runs away on a bogus frequency; /84 (1.193 MHz) booted but skewed timing ~19%.
 `ifdef VERILATOR
@@ -58,7 +59,7 @@ module ioc
    // 1 MHz PIT (timekeeping accuracy). Booting/console/SCSI don't need precise us.
    localparam int PIT_DIV = 2;
 `else
-   localparam int PIT_DIV = 100;               // core-clock / PIT-rate (1 MHz @ 100 MHz)
+   localparam int PIT_DIV = CLK_MHZ;           // core-clock / PIT-rate (1 MHz)
 `endif
    wire        w_pit          = (offs == 8'hb0);
    wire        w_pit_tcword_wr= sel &  is_store & w_pit & mask[15];
@@ -68,7 +69,8 @@ module ioc
    wire [7:0]  w_pit_tcnt2_in = wdata[95:88];     // tcnt2  = byte 11
 
    logic [31:0] r_cycle;        // PIT-tick counter, advanced at ~1.193 MHz by r_presc
-   logic [6:0]  r_presc;        // core-clock prescaler, 0..PIT_DIV-1 (no RTL divider)
+   localparam int PRESC_W = $clog2(PIT_DIV);
+   logic [PRESC_W-1:0] r_presc; // core-clock prescaler, 0..PIT_DIV-1 (no RTL divider)
    logic [15:0] r_t2_load, r_t2_latch;
    logic [31:0] r_t2_at;                        // cycle snapshot at (re)load
    logic        r_t2_wr_phase, r_t2_rd_phase, r_t2_loading;
@@ -270,7 +272,7 @@ module ioc
    always_ff @(posedge clk) begin
       if(reset) begin
          r_cycle       <= 32'd0;
-         r_presc       <= 7'd0;
+         r_presc       <= '0;
          r_t2_load     <= 16'd0;
          r_t2_latch    <= 16'd0;
          r_t2_at       <= 32'd0;
@@ -280,13 +282,13 @@ module ioc
       end
       else begin
          // prescaler: advance the PIT tick once per PIT_DIV core clocks (~1.193 MHz),
-         // no RTL divider -- just a 7-bit counter + compare.
+         // no RTL divider -- just a counter + compare.
          if(r_presc == (PIT_DIV - 1)) begin
-            r_presc <= 7'd0;
+            r_presc <= '0;
             r_cycle <= r_cycle + 32'd1;
          end
          else
-            r_presc <= r_presc + 7'd1;
+            r_presc <= r_presc + 1'b1;
          // tcword write: RW field (bits[5:4]) == 0 is a counter-latch command;
          // otherwise it programs (or stops) cnt2 -> expect a 2-byte counter load.
          if(w_pit_tcword_wr) begin

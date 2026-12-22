@@ -5,7 +5,7 @@
 module axi_is_the_worst_v1_0 #
   (
    // Users to add parameters here
-
+   parameter integer HENRY_CLK_MHZ = 100,   // henry clock: sets the IOC2 PIT and RTC dividers
    // User parameters ends
    // Do not modify the parameters beyond this line
 
@@ -104,6 +104,42 @@ module axi_is_the_worst_v1_0 #
     input wire [C_M00_AXI_RUSER_WIDTH-1 : 0] 	m00_axi_ruser,
     input wire 					m00_axi_rvalid,
     output wire 				m00_axi_rready
+`ifdef HENRY_F2
+    ,
+    /* AWS F2: henry has its own clock, so the memory master's AXI side
+     * (henry_f2_m00) runs on the shell clock and talks to DDR directly */
+    input wire 					f2_ddr_clk,
+    input wire 					f2_ddr_resetn,
+    output wire [15:0] 				f2_ddr_awid,
+    output wire [63:0] 				f2_ddr_awaddr,
+    output wire [7:0] 				f2_ddr_awlen,
+    output wire [2:0] 				f2_ddr_awsize,
+    output wire [1:0] 				f2_ddr_awburst,
+    output wire 				f2_ddr_awvalid,
+    input wire 					f2_ddr_awready,
+    output wire [511:0] 			f2_ddr_wdata,
+    output wire [63:0] 				f2_ddr_wstrb,
+    output wire 				f2_ddr_wlast,
+    output wire 				f2_ddr_wvalid,
+    input wire 					f2_ddr_wready,
+    input wire [15:0] 				f2_ddr_bid,
+    input wire [1:0] 				f2_ddr_bresp,
+    input wire 					f2_ddr_bvalid,
+    output wire 				f2_ddr_bready,
+    output wire [15:0] 				f2_ddr_arid,
+    output wire [63:0] 				f2_ddr_araddr,
+    output wire [7:0] 				f2_ddr_arlen,
+    output wire [2:0] 				f2_ddr_arsize,
+    output wire [1:0] 				f2_ddr_arburst,
+    output wire 				f2_ddr_arvalid,
+    input wire 					f2_ddr_arready,
+    input wire [15:0] 				f2_ddr_rid,
+    input wire [511:0] 				f2_ddr_rdata,
+    input wire [1:0] 				f2_ddr_rresp,
+    input wire 					f2_ddr_rlast,
+    input wire 					f2_ddr_rvalid,
+    output wire 				f2_ddr_rready
+`endif // HENRY_F2
     );
    wire [31:0] 					w_controlreg,w_baseaddr,w_status;
    wire [31:0]					w_addrmask;
@@ -560,6 +596,81 @@ module axi_is_the_worst_v1_0 #
 				       .S_AXI_RREADY(s00_axi_rready)
 				       );
 
+`ifdef HENRY_F2
+   henry_f2_m00 axi_is_the_worst_v1_0_M00_AXI_inst
+     (.clk(m00_axi_aclk),
+      .resetn(m00_axi_aresetn),
+      .rv_reset(w_rvcontrol[0]),
+      .baseaddr(w_baseaddr),
+      .addrmask(w_addrmask),
+      .cpuaddr(w_mem_req_addr),
+      .txn_lat(w_txn_lat),
+      .txn_cnt(w_txn_cnt),
+      .load_data(w_load_data),
+      .axi_busy(w_axi_busy),
+      .state(w_axistate),
+      .last_addr(w_last_addr),
+      .last_data(w_last_data),
+      .axi_reads(w_axi_reads),
+      .axi_writes(w_axi_writes),
+      .sgi_mode(w_sgi_mode),
+      .mem_req_store_data(w_mem_req_store_data),
+      .mem_req_valid(w_mem_req_valid),
+      .mem_req_tag(w_mem_req_tag),
+      .mem_opcode(w_mem_req_opcode),
+      .mem_mask(w_mem_req_mask),
+      .mem_rsp_valid(w_mem_rsp_valid),
+      .mem_rsp_bad(w_mem_rsp_bad),
+      .mem_rsp_tag(w_mem_rsp_tag),
+      .mem_req_gnt(w_mem_req_gnt),
+      .mem2_req_valid(w_mem2_req_valid),
+      .mem2_req_addr(w_mem2_req_addr),
+      .mem2_opcode(w_mem2_req_opcode),
+      .mem2_mask(w_mem2_req_mask),
+      .mem2_req_store_data(w_mem2_req_store_data),
+      .mem2_rsp_valid(w_mem2_rsp_valid),
+      .mem2_rsp_bad(w_mem2_rsp_bad),
+      .mem2_load_data(w_mem2_load_data),
+      .ddr_clk(f2_ddr_clk),
+      .ddr_resetn(f2_ddr_resetn),
+      .m_axi_awid(f2_ddr_awid),
+      .m_axi_awaddr(f2_ddr_awaddr),
+      .m_axi_awlen(f2_ddr_awlen),
+      .m_axi_awsize(f2_ddr_awsize),
+      .m_axi_awburst(f2_ddr_awburst),
+      .m_axi_awvalid(f2_ddr_awvalid),
+      .m_axi_awready(f2_ddr_awready),
+      .m_axi_wdata(f2_ddr_wdata),
+      .m_axi_wstrb(f2_ddr_wstrb),
+      .m_axi_wlast(f2_ddr_wlast),
+      .m_axi_wvalid(f2_ddr_wvalid),
+      .m_axi_wready(f2_ddr_wready),
+      .m_axi_bid(f2_ddr_bid),
+      .m_axi_bresp(f2_ddr_bresp),
+      .m_axi_bvalid(f2_ddr_bvalid),
+      .m_axi_bready(f2_ddr_bready),
+      .m_axi_arid(f2_ddr_arid),
+      .m_axi_araddr(f2_ddr_araddr),
+      .m_axi_arlen(f2_ddr_arlen),
+      .m_axi_arsize(f2_ddr_arsize),
+      .m_axi_arburst(f2_ddr_arburst),
+      .m_axi_arvalid(f2_ddr_arvalid),
+      .m_axi_arready(f2_ddr_arready),
+      .m_axi_rid(f2_ddr_rid),
+      .m_axi_rdata(f2_ddr_rdata),
+      .m_axi_rresp(f2_ddr_rresp),
+      .m_axi_rlast(f2_ddr_rlast),
+      .m_axi_rvalid(f2_ddr_rvalid),
+      .m_axi_rready(f2_ddr_rready));
+   /* the Ultra96 AXI master ports are unused on F2 */
+   assign {m00_axi_txn_done, m00_axi_error,
+	   m00_axi_awid, m00_axi_awaddr, m00_axi_awlen, m00_axi_awsize, m00_axi_awburst,
+	   m00_axi_awlock, m00_axi_awcache, m00_axi_awprot, m00_axi_awqos, m00_axi_awuser,
+	   m00_axi_awvalid, m00_axi_wdata, m00_axi_wstrb, m00_axi_wlast, m00_axi_wuser,
+	   m00_axi_wvalid, m00_axi_bready, m00_axi_arid, m00_axi_araddr, m00_axi_arlen,
+	   m00_axi_arsize, m00_axi_arburst, m00_axi_arlock, m00_axi_arcache, m00_axi_arprot,
+	   m00_axi_arqos, m00_axi_aruser, m00_axi_arvalid, m00_axi_rready} = 'd0;
+`else
    // Instantiation of Axi Bus Interface M00_AXI
 
    
@@ -659,6 +770,7 @@ module axi_is_the_worst_v1_0 #
 				       .M_AXI_RVALID(m00_axi_rvalid),
 				       .M_AXI_RREADY(m00_axi_rready)
 				       );
+`endif // HENRY_F2
 
    // Add user logic here
 
@@ -674,7 +786,7 @@ module axi_is_the_worst_v1_0 #
    // step, in_flush, *_state, branch_*, retire_op, dbg_trace_*, *_flush_done, the
    // retire_reg_valid bits) are tied off below -> FPGA single-step + trace/state
    // readback are inactive in the Henry build.
-   henry_soc
+   henry_soc #(.CLK_MHZ(HENRY_CLK_MHZ))
      henrysoc0 (
        .l1i_cache_accesses(w_l1i_cache_accesses),
        .l1i_cache_hits(w_l1i_cache_hits),

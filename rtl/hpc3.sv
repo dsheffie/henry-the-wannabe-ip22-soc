@@ -19,6 +19,7 @@
 //`define ENABLE_HPC3_DMA 1
 
 module hpc3
+  #(parameter int CLK_MHZ = 100)   // core clock; the RTC divides it down to 1/100 s
    (input  logic         clk,
     input  logic         reset,
     input  logic         sel,
@@ -90,10 +91,11 @@ module hpc3
    // later boot.  The battery-backed RAM above reg 0x0f (the Indy NVRAM: environment
    // + station MAC) is NOT here: henry_soc leaves 0x1fbe0040..0x1fbe7fff undecoded,
    // so it is DRAM the ARM populates (see henry_soc.sv).
-   localparam int RTC_DIV = 1000000;   // core clocks per 1/100 s (100 MHz, as the IOC2 PIT assumes)
+   localparam int RTC_DIV = CLK_MHZ * 10000;   // core clocks per 1/100 s
+   localparam int RTC_W = $clog2(RTC_DIV);
    logic [7:0]  r_rtc [0:15];
    logic [7:0]  n_rtc [0:15];
-   logic [19:0] r_rtc_div, n_rtc_div;
+   logic [RTC_W-1:0] r_rtc_div, n_rtc_div;
    logic [7:0]  t_rtc_last_date, t_rtc_inc;
    logic        t_rtc_leap;
 
@@ -232,16 +234,16 @@ module hpc3
           begin
              n_rtc[j] = r_rtc[j];
           end
-        n_rtc_div = r_rtc_div + 20'd1;
+        n_rtc_div = r_rtc_div + 1'b1;
         /* (2*tens + ones) mod 4 == year mod 4 */
         t_rtc_leap = ((2'({r_rtc[10][4], 1'b0}) + r_rtc[10][1:0]) == 2'd0);
         t_rtc_last_date = (r_rtc[9][4:0] == 5'h02) ? (t_rtc_leap ? 8'h29 : 8'h28) :
                           ((r_rtc[9][4:0] == 5'h04) || (r_rtc[9][4:0] == 5'h06) ||
                            (r_rtc[9][4:0] == 5'h09) || (r_rtc[9][4:0] == 5'h11)) ? 8'h30 : 8'h31;
         t_rtc_inc = 8'd0;
-        if(r_rtc_div == 20'(RTC_DIV - 1))
+        if(r_rtc_div == RTC_W'(RTC_DIV - 1))
           begin
-             n_rtc_div = 20'd0;
+             n_rtc_div = '0;
              if(r_rtc[0] != 8'h99)
                begin
                   n_rtc[0] = bcd_inc(r_rtc[0]);                 // hundredths
@@ -320,7 +322,7 @@ module hpc3
              r_rtc[8]  <= 8'h01;   // date 1
              r_rtc[9]  <= 8'h01;   // January
              r_rtc[10] <= 8'h90;   // 2030 (see above)
-             r_rtc_div <= 20'd0;
+             r_rtc_div <= '0;
           end
         else
           begin

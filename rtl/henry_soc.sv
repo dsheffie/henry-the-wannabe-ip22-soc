@@ -37,7 +37,9 @@
 module henry_soc
   #(// MC MEMCFG0 (bank0 cfg) as STORED: BE lw -> bswap.  0x0000203f -> 0x3f200000
     // = 128 MB @ 0x08000000 (IRIX); was 0x00002023 -> 0x23200000 = 16 MB.
-    parameter [31:0] MEMCFG0 = 32'h0000_203f
+    parameter [31:0] MEMCFG0 = 32'h0000_203f,
+    // core clock in MHz: the IOC2 8254 (1 MHz) and the ds1386 RTC (1/100 s) divide it
+    parameter int CLK_MHZ = 100
     )
   (input  logic                  clk,
    input  logic                  reset,
@@ -1082,7 +1084,7 @@ module henry_soc
           end
      end // always_ff
 
-   hpc3 u_hpc3
+   hpc3 #(.CLK_MHZ(CLK_MHZ)) u_hpc3
      (.clk(clk), .reset(reset),
       .sel(w_dev_accept & w_is_hpc3), .is_store(~w_is_load),
       .offs(c_req_addr[18:0]), .mask(c_req_mask), .wdata(c_req_store_data),
@@ -1189,7 +1191,7 @@ module henry_soc
       .snp_req_valid(w_snoop_valid), .snp_req_addr(w_snoop_addr), .snp_req_wbinv(w_snoop_wbinv),
       .snp_req_ack(w_snoop_ack), .snp_done(w_snoop_done));
 
-   ioc u_ioc
+   ioc #(.CLK_MHZ(CLK_MHZ)) u_ioc
      (.clk(clk), .reset(reset),
       .sel(w_dev_accept & w_is_ioc), .is_store(~w_is_load),
       .offs(c_req_addr[7:0]), .mask(c_req_mask), .wdata(c_req_store_data),
