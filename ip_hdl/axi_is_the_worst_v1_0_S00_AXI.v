@@ -223,6 +223,7 @@ module axi_is_the_worst_v1_0_S00_AXI #
    //-- Signals for user logic register space example
    //------------------------------------------------
    //-- Number of Slave Registers 64
+   wire				      w_reset;
    reg [C_S_AXI_DATA_WIDTH-1:0] 	      slv_reg0;
    reg [C_S_AXI_DATA_WIDTH-1:0] 	      slv_reg1;
    reg [C_S_AXI_DATA_WIDTH-1:0] 	      slv_reg2;
@@ -592,7 +593,7 @@ module axi_is_the_worst_v1_0_S00_AXI #
 
    reg r_putchar_fifo_pop, n_putchar_fifo_pop;
    reg r_popchar, n_popchar;
-   wire	w_reset = (S_AXI_ARESETN == 1'b0) | rv_reset;
+   assign w_reset = (S_AXI_ARESETN == 1'b0) | rv_reset;
    
    always @( posedge S_AXI_ACLK )
      begin

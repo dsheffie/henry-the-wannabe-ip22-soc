@@ -148,11 +148,10 @@ module mc
       end
    endfunction
 
-   integer i;
 
    always_comb begin
       rdata = '0;
-      for(i = 0; i < 4; i = i + 1)
+      for(integer i = 0; i < 4; i = i + 1)
         if(mask[4*i +: 4] == 4'hf)
           rdata[32*i +: 32] = mc_rd(offs + 17'(4*i));
    end
@@ -169,14 +168,14 @@ module mc
          r_dma_memadr <= 32'd0; r_dma_size <= 32'd0; r_dma_stride <= 32'd0;
          r_dma_gio_adr <= 32'd0; r_dma_mode <= 32'd0;
          r_dma_ctl <= 32'd0; r_dma_cause <= 32'd0; r_dma_count <= 32'd0; r_dma_irq <= 1'b0;
-         for(i = 0; i < 4; i = i + 1)
+         for(integer i = 0; i < 4; i = i + 1)
            begin
               r_dma_tlb_hi[i] <= 32'd0;
               r_dma_tlb_lo[i] <= 32'd0;
            end
       end
       else if(sel & is_store) begin
-         for(i = 0; i < 4; i = i + 1)
+         for(integer i = 0; i < 4; i = i + 1)
            if(mask[4*i +: 4] == 4'hf)
              case(offs + 17'(4*i))
                17'h0000,17'h0004,17'h0008,17'h000c: r_cpu_control[((offs + 17'(4*i))>>3)&1] <= wdata[32*i +: 32];
@@ -230,7 +229,7 @@ module mc
       /* DMA_CAUSE: a CPU write of 0 clears the interrupt */
       if(!reset & sel & is_store)
         begin
-           for(i = 0; i < 4; i = i + 1)
+           for(integer i = 0; i < 4; i = i + 1)
              begin
                 if((mask[4*i +: 4] == 4'hf) && (((offs + 17'(4*i)) & ~17'h4) == 17'h0160) &&
                    (wdata[32*i +: 32] == 32'd0))
@@ -266,7 +265,7 @@ module mc
         t_start_word = 32'd0;
         if(sel & is_store)
           begin
-             for(i = 0; i < 4; i = i + 1)
+             for(integer i = 0; i < 4; i = i + 1)
                begin
                   if(mask[4*i +: 4] == 4'hf)
                     begin

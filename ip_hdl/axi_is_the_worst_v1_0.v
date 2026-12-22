@@ -154,7 +154,7 @@ module axi_is_the_worst_v1_0 #
     * what 12 bits was sized for before the ring grew to 2048 entries. */
    wire [19:0]					w_trace_index;
    wire [31:0]					w_trace_data;
-   wire [63:0]					w_dbg_head_pc;
+   wire [31:0]					w_dbg_head_pc;
    wire [31:0]					w_dbg_head_status;
    /* WAS [8:0], which truncated a 16-bit bus: core.sv drives
     * {r_rtrace_frozen, 4'd0, r_rtrace_ptr[9:0], 1'b0}, so bit15 is the ring's
@@ -188,6 +188,8 @@ module axi_is_the_worst_v1_0 #
    wire [4:0]					w_state; //5
    wire [3:0]					w_dstate, w_l2state,  w_axistate, w_l2rsp_state; //12
    wire [2:0]					w_istate; //3
+   wire [31:0] w_ext_flush_stat;     // henry_soc -> S00_AXI read 0x25 [31:1]
+   wire [31:0] w_ext_flush_cycles;   // henry_soc -> S00_AXI read 0x24 [31:1]
    
 
    /* ---- cache performance counters: PIPELINED, deliberately ------------------
@@ -443,7 +445,7 @@ module axi_is_the_worst_v1_0 #
 				       .trace_ring_wptr(r_dbg_rob_p3),  /* reg 0x1C repurposed: {l1d,core} r_rob_inflight */
 				       .trace_overflow(w_trace_overflow),
 				       .cur_asid(w_cur_asid),
-				       .dbg_head_pc(w_dbg_head_pc[31:0]),
+				       .dbg_head_pc(w_dbg_head_pc),
 				       .dbg_head_status(w_dbg_head_status),
 				       .l1i_flush_done(w_l1i_flush_done),
 				       .l1d_flush_done(w_l1d_flush_done),
@@ -664,8 +666,6 @@ module axi_is_the_worst_v1_0 #
    wire [63:0]					w_resume_pc64 = { {32{w_resume_pc[31]}}, w_resume_pc};
    
    
-   wire [31:0] w_ext_flush_stat;     // henry_soc -> S00_AXI read 0x25 [31:1]
-   wire [31:0] w_ext_flush_cycles;   // henry_soc -> S00_AXI read 0x24 [31:1]
    // SoC-level integration: instantiate henry_soc (core + MC/HPC3/IOC2 device models,
    // incl. the Z8530 SCC console TX + RR0) in place of the bare core.  Device-region
    // accesses (MC 0x1fa....., IOC2 0x1fbd98.., HPC3) are handled INSIDE henry_soc and

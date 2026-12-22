@@ -84,6 +84,10 @@ module dram_trace
 
    output logic [31:0]              trace_ring_wptr,
    output logic                     trace_overflow);
+   /* declared ahead of first use (strict tools such as XSIM reject use before declaration) */
+   wire w_r0_inrange;
+   wire w_r1_inrange;
+   logic                r_req, n_req;
 
    localparam int FIFO_LG = 6;                 // 64 x 128-bit beats
    localparam int FIFO_N  = (1 << FIFO_LG);
@@ -113,8 +117,8 @@ module dram_trace
 `endif
    localparam [31:0] BE_LO = `BE_LO;
    localparam [31:0] BE_HI = `BE_HI;
-   wire w_r0_inrange = ~pc_range_en | ((retire0_pc[31:0] >= BE_LO) & (retire0_pc[31:0] < BE_HI));
-   wire w_r1_inrange = ~pc_range_en | ((retire1_pc[31:0] >= BE_LO) & (retire1_pc[31:0] < BE_HI));
+   assign w_r0_inrange = ~pc_range_en | ((retire0_pc[31:0] >= BE_LO) & (retire0_pc[31:0] < BE_HI));
+   assign w_r1_inrange = ~pc_range_en | ((retire1_pc[31:0] >= BE_LO) & (retire1_pc[31:0] < BE_HI));
 
    // ---- load records (loadval_mode): 16B {pc,val,addr} per in-filter LOAD retire ----
    // A retiree qualifies if it is an in-filter userspace retire (w_rN_user) that wrote a
@@ -300,7 +304,6 @@ module dram_trace
    wire [127:0]       w_rd_data = r_rd[0] ? r_fifo1[w_rd_slot] : r_fifo0[w_rd_slot];
 
    // ================= drain: one outstanding store to the ring =================
-   logic                r_req, n_req;
    logic [`PA_WIDTH-1:0] r_woff, n_woff;
    logic [31:0]         r_bytes, n_bytes;
 

@@ -36,7 +36,6 @@ module ioc
    // (Per-channel RR0 incl. the Tx busy term is built below: w_rr0_a / w_rr0_b.)
 
    wire w_scc = (offs == 8'h30);               // the SCC 16-byte window @ IOC+0x30
-   integer i, b;
 
    // ---- i8254 PIT counter 2 (IP22 timer calibration; ip22-time.c dosample) ----
    // tcword = IOC byte 0xbf (line 0xb0, byte 15); tcnt2 = IOC byte 0xbb (byte 11).
@@ -152,7 +151,7 @@ module ioc
       w_scc_ch    = 1'b0;
       w_scc_wbyte = 8'h0;
       if(sel & w_scc)
-        for(b = 0; b < 16; b = b + 1)
+        for(integer b = 0; b < 16; b = b + 1)
           if(mask[b]) begin
              w_scc_ch    = (b >> 3) & 1;
              w_scc_wbyte = wdata[8*b +: 8];   // capture the byte for BOTH ctrl and data
@@ -188,7 +187,7 @@ module ioc
 
    always_ff @(posedge clk) begin
       if(reset) begin
-         for(i = 0; i < 2; i = i + 1) begin
+         for(integer i = 0; i < 2; i = i + 1) begin
             r_scc_ptr[i]   <= 4'd0;
             r_scc_wr1[i]   <= 8'd0;
             r_scc_tx_ip[i] <= 1'b0;
@@ -198,7 +197,7 @@ module ioc
       end
       else begin
          // shift-out timing: a busy char completes -> raise the Tx-IP edge.
-         for(i = 0; i < 2; i = i + 1)
+         for(integer i = 0; i < 2; i = i + 1)
            if(r_scc_busy[i]) begin
               if(r_scc_cnt[i] == 16'd0) begin r_scc_busy[i] <= 1'b0; r_scc_tx_ip[i] <= 1'b1; end
               else                           r_scc_cnt[i]  <= r_scc_cnt[i] - 16'd1;
@@ -230,7 +229,7 @@ module ioc
       if(w_scc) begin
          // SCC CONTROL read -> RR[pointer] (RR0, or RR3 chip-wide IP); DATA read
          // (byte 7) -> Rx FIFO front.
-         for(b = 0; b < 16; b = b + 1)
+         for(integer b = 0; b < 16; b = b + 1)
            if(mask[b] & (((b>>2)&1) == 0))
              rdata[8*b +: 8] = (r_scc_ptr[(b>>3)&1] == 4'd3) ? w_rr3
                              : (r_scc_ptr[(b>>3)&1] == 4'd0) ? (((b>>3)&1) ? w_rr0_a : w_rr0_b)
@@ -246,7 +245,7 @@ module ioc
       end
       else begin
          // word-granular IOC2 regs (only SYSID @ +0x58 modeled)
-         for(i = 0; i < 4; i = i + 1)
+         for(integer i = 0; i < 4; i = i + 1)
            if(mask[4*i +: 4] == 4'hf && ((offs + 8'(4*i)) == 8'h58))
              rdata[32*i +: 32] = IOC2_SYSID;
       end
@@ -259,7 +258,7 @@ module ioc
       scc_tx_valid = 1'b0;
       scc_tx_byte  = 8'h0;
       if(sel & is_store & w_scc)
-        for(b = 0; b < 16; b = b + 1)
+        for(integer b = 0; b < 16; b = b + 1)
           if(mask[b] & ((((b>>2)&1) == 1) | (r_scc_ptr[(b>>3)&1] == 4'd8))) begin
              scc_tx_valid = 1'b1;
              scc_tx_byte  = wdata[8*b +: 8];

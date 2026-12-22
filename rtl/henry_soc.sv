@@ -110,7 +110,7 @@ module henry_soc
    output logic [`M_WIDTH-1:0]   retire_pc,
    output logic                  retire_two_valid,
    output logic [`M_WIDTH-1:0]   retire_two_pc,
-   output logic [`M_WIDTH-1:0]   dbg_head_pc,
+   output logic [31:0]           dbg_head_pc,
    output logic [31:0] 		 dbg_head_status,
    output logic [`M_WIDTH-1:0]   epc,
    output logic [31:0]           status_reg,
@@ -226,6 +226,13 @@ module henry_soc
    output logic [31:0]           ext_flush_stat,     // {completed[15:0], dirty[13:0], 1'b0, busy}
    output logic [31:0]           ext_flush_cycles    // cycles the last flush / page list took
    );
+   /* declared ahead of first use (strict tools such as XSIM reject use before declaration) */
+   wire [7:0]           w_core_asid;      // current EntryHi ASID exported by the core
+   wire                 w_trace_stall;    // dram_trace FIFO high-water -> pause retirement (lossless)
+   wire        enet_dma_rx_done, enet_dma_tx_done;
+   wire w_ioc_timer0;
+   wire w_scc_rx_avail;
+   wire    con_full;
 
    localparam int unsigned DEV_LAT = 2;   // device response latency (cycles)
 
@@ -493,6 +500,10 @@ module henry_soc
                               1'b0, r_ext_flush_busy};
    assign ext_flush_cycles = {1'b0, r_ext_flush_last};
 
+   /* the L1I FSM state is 4 bits; the debug register keeps the low 3 */
+   logic [3:0] w_l1i_state4;
+   assign l1i_state = w_l1i_state4[2:0];
+
    core_l1d_l1i cpu
      (.clk(clk),
       .reset(reset),
@@ -567,9 +578,14 @@ module henry_soc
       .l1d_cache_accesses(l1d_cache_accesses), .l1d_cache_hits(l1d_cache_hits),
       .l2_cache_accesses(l2_cache_accesses),   .l2_cache_hits(l2_cache_hits),
       .got_break(got_break), .got_ud(got_ud), .got_bad_addr(got_bad_addr),
-      .core_state(core_state), .l1i_state(l1i_state), .l1d_state(l1d_state), .l2_state(l2_state), .l2_rsp_state(l2_rsp_state),
+      .core_state(core_state), .l1i_state(w_l1i_state4), .l1d_state(l1d_state), .l2_state(l2_state), .l2_rsp_state(l2_rsp_state),
       .inflight(inflight), .dbg_rob_inflight(dbg_rob_inflight), .epc(epc), .status_reg(status_reg), .badvaddr(badvaddr), .cause(cause), .cause_ip(cause_ip), .dbg_frozen(dbg_frozen), .dbg_wp_data(dbg_wp_data),
       .l1i_flush_done(), .l1d_flush_done(), .l2_flush_done(),
+      .dma_inval_req(1'b0),   /* henry invalidates through the L2 snoop path */
+      .dma_inval_addr('0),
+      .dma_inval_ack(),
+      .dbg_flush(),
+      .cp0_random(),
       .snoop_req_valid(w_snoop_valid),
       .snoop_req_addr(w_snoop_addr),
       .snoop_req_ack(w_snoop_ack),
@@ -654,9 +670,7 @@ module henry_soc
    // Non-2^k so dram_trace wraps via compare; big enough that be's crash (during
    // reconfigure, ~96MB of trace) fits with no wrap -> ring stays linearly decodable.
    localparam [`PA_WIDTH-1:0] TRACE_SIZE = `PA_WIDTH'(36'h007000000);   // 112 MB (circular)
-   wire [7:0]           w_core_asid;      // current EntryHi ASID exported by the core
    assign cur_asid = w_core_asid;         // readback so the driver can capture be's ASID at crash
-   wire                 w_trace_stall;    // dram_trace FIFO high-water -> pause retirement (lossless)
    wire                 w_trace_req_valid;
    wire [`PA_WIDTH-1:0] w_trace_req_addr;
    wire [511:0]         w_trace_req_store_data;   /* 512: the ring writer's 64B bursts */
@@ -836,7 +850,6 @@ module henry_soc
 
    /* staging rings: the ARM never touches guest memory; the engine (u_dma's ENET
     * channels) owns the walk, BC write-back, CRBDP and completion. */
-   wire        enet_dma_rx_done, enet_dma_tx_done;
    wire [31:0] enet_dma_crbdp;
    wire [31:0] w_ering_tx_crbdp;
    /* completion to enet_shim without the ARM: echo the kicked sequence at chain done
@@ -1188,8 +1201,6 @@ module henry_soc
    // sources: the 8254 counter0 -> Timer0 -> IP4, and the SCC serial line
    // (map_src[5] = Serial DUART, Rx-avail OR Tx-buffer-empty) -> MAP_INT0 -> IP2.
    // Other device source lines are tied 0.
-   wire w_ioc_timer0;
-   wire w_scc_rx_avail;
    int3 u_int3
      (.clk(clk), .reset(reset),
       .sel(w_dev_accept & w_is_ioc), .is_store(~w_is_load),
@@ -1313,8 +1324,8 @@ module henry_soc
    logic [7:0] r_con_mem [0:7];
    logic [3:0] r_con_wptr, r_con_rptr;
    wire        con_empty = (r_con_wptr == r_con_rptr);
-   wire        con_full  = (r_con_wptr[2:0] == r_con_rptr[2:0]) &
-                           (r_con_wptr[3]  != r_con_rptr[3]);
+   assign con_full = (r_con_wptr[2:0] == r_con_rptr[2:0]) &
+                     (r_con_wptr[3]  != r_con_rptr[3]);
 
    wire        enq_scc  = w_scc_tx_valid & ~con_full;
    wire        enq_core = ~enq_scc & ~cp_empty & ~con_full;

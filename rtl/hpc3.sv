@@ -96,7 +96,6 @@ module hpc3
    logic [19:0] r_rtc_div, n_rtc_div;
    logic [7:0]  t_rtc_last_date, t_rtc_inc;
    logic        t_rtc_leap;
-   integer      j;
 
    function automatic logic [7:0] bcd_inc(input logic [7:0] v);
       begin
@@ -140,14 +139,13 @@ module hpc3
       end
    endfunction
 
-   integer i;
 
    always_comb begin
       rdata = '0;
       // Drive the full word whenever ANY byte of the lane is accessed, so byte/half
       // loads (e.g. IRIX's lbu of the ds1386 bbRAM MAC) get the register value; the
       // core extracts the addressed byte.  Word reads (mask nibble = 0xf) unaffected.
-      for(i = 0; i < 4; i = i + 1)
+      for(integer i = 0; i < 4; i = i + 1)
         if(mask[4*i +: 4] != 4'h0)
           rdata[32*i +: 32] = hpc_rd(offs + 19'(4*i));
    end
@@ -156,8 +154,14 @@ module hpc3
       if(reset) begin
          r_intstat <= 32'd0;
          r_misc    <= 32'd0;
-         for(i = 0; i < 8;  i = i + 1) r_pbus_dma[i] <= 32'd0;
-         for(i = 0; i < 16; i = i + 1) r_pbus_pio[i] <= 32'd0;
+         for(integer i = 0; i < 8;  i = i + 1)
+           begin
+              r_pbus_dma[i] <= 32'd0;
+           end
+         for(integer i = 0; i < 16; i = i + 1)
+           begin
+              r_pbus_pio[i] <= 32'd0;
+           end
          r_scsi_dmacfg <= 32'd0;
          r_hd0_xie <= 1'b0; r_hd0_dir <= 1'b0; r_hd0_flush <= 1'b0;
          r_scsi_piocfg <= 32'd0;
@@ -183,7 +187,7 @@ module hpc3
          if((offs == 19'h11010)    & (mask[3:0] == 4'hf)) r_scsi_dmacfg <= wdata[31:0];
          if((offs == 19'h11010)    & (mask[7:4] == 4'hf)) r_scsi_piocfg <= wdata[63:32];
          // intstat/misc + remaining windows (write-absorb)
-         for(i = 0; i < 4; i = i + 1)
+         for(integer i = 0; i < 4; i = i + 1)
            if(mask[4*i +: 4] == 4'hf)
              case(offs + 19'(4*i))
                19'h30004: r_misc <= wdata[32*i +: 32] & 32'h3;
@@ -224,7 +228,7 @@ module hpc3
    // ---- ds1386 clock: 100 Hz tick, BCD carry chain, then this cycle's stores ----
    always_comb
      begin
-        for(j = 0; j < 16; j = j + 1)
+        for(integer j = 0; j < 16; j = j + 1)
           begin
              n_rtc[j] = r_rtc[j];
           end
@@ -294,7 +298,7 @@ module hpc3
         /* a store wins over the tick: byte (lbu/sb at reg*4+3) or word stores */
         if(sel & is_store & (offs[18:6] == 13'h1800))
           begin
-             for(j = 0; j < 4; j = j + 1)
+             for(integer j = 0; j < 4; j = j + 1)
                begin
                   if(mask[4*j + 3])
                     begin
@@ -308,7 +312,7 @@ module hpc3
      begin
         if(reset)
           begin
-             for(j = 0; j < 16; j = j + 1)
+             for(integer j = 0; j < 16; j = j + 1)
                begin
                   r_rtc[j] <= 8'h00;
                end
@@ -320,7 +324,7 @@ module hpc3
           end
         else
           begin
-             for(j = 0; j < 16; j = j + 1)
+             for(integer j = 0; j < 16; j = j + 1)
                begin
                   r_rtc[j] <= n_rtc[j];
                end
