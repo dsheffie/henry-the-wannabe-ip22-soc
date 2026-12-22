@@ -11,6 +11,11 @@
 #   f2/verif/tests/*   XSIM tests for the AWS testbench
 #   f2/constraints/*   timing constraints for the clock crossings
 # R9999=<dir> uses another r9999 tree than the submodule (e.g. from a worktree).
+# HENRY_KERNEL=<vmlinux> HENRY_ARCS=<arcs.bin> also writes the Linux boot image for
+# cl_henry_linux_test into verif/boot (build that test with
+# SV2V_DEFINES="ENABLE_DEBUG_WATCHPOINT DISABLE_NEWPORT" and an arcs.bin from
+# `make henry_arcs.bin ARCS_DEFS=-DNEWPORT_DISABLE`: the default PROM probes REX3,
+# which bus-errors without Newport, and its exception vector reboots the PROM forever).
 set -eu
 F2="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$F2")"
@@ -31,6 +36,13 @@ rm -f "$CL/design/cl_henry.sv" "$CL/design/cl_henry_defines.vh" "$CL/verif/tests
 cp "$F2"/design/* "$CL/design/"
 cp "$ROOT"/ip_hdl/axi_is_the_worst_v1_0.v "$ROOT"/ip_hdl/axi_is_the_worst_v1_0_S00_AXI.v "$CL/design/"
 cp "$F2"/verif/tests/* "$CL/verif/tests/"
+# a make target per test (the template lists only its base test)
+for t in "$F2"/verif/tests/*.sv; do
+  t=$(basename "$t" .sv)
+  if ! grep -q "^$t:" "$CL/verif/scripts/Makefile.tests"; then
+    printf '\n%s: TEST=%s\n%s: all\n' "$t" "$t" "$t" >> "$CL/verif/scripts/Makefile.tests"
+  fi
+done
 # clock-crossing constraints (the template's user timing file is empty)
 cp "$F2"/constraints/cl_timing_user.xdc "$CL/build/constraints/cl_timing_user.xdc"
 
@@ -52,5 +64,9 @@ sed -i 's/-verilog_define XSDB_SLV_DIS/-verilog_define XSDB_SLV_DIS -verilog_def
   "$CL/build/scripts/synth_cl_henry.tcl"
 grep -q HENRY_F2 "$CL/verif/scripts/top.xsim.f" || { echo "setup_cl: failed to add HENRY_F2 to top.xsim.f" >&2; exit 1; }
 grep -q HENRY_F2 "$CL/build/scripts/synth_cl_henry.tcl" || { echo "setup_cl: failed to add HENRY_F2 to the synth script" >&2; exit 1; }
+
+if [ -n "${HENRY_KERNEL:-}" ]; then
+  python3 "$F2/verif/mkimg.py" "$HENRY_KERNEL" "${HENRY_ARCS:?HENRY_ARCS= is needed with HENRY_KERNEL=}" "$CL/verif/boot"
+fi
 
 echo "setup_cl: $CL ready (henry @ $(git -C "$ROOT" rev-parse --short HEAD), r9999 @ $(git -C "$R9999" rev-parse --short HEAD 2>/dev/null || echo '?'))"

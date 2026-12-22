@@ -1040,9 +1040,13 @@ module henry_soc
    logic r_m2_mc, n_m2_mc;
    logic t_m2_mc;
 `ifndef ENABLE_DRAM_TRACE
+   /* own block: the one below reads w_trace_req_valid, which muxes on t_m2_mc */
    always_comb
      begin
         t_m2_mc   = r_m2_busy ? r_m2_mc : (~w_gio_req_valid & w_mcdma_req_valid);
+     end // always_comb
+   always_comb
+     begin
         n_m2_busy = r_m2_busy;
         n_m2_mc   = r_m2_mc;
         if(w_arb_rsp_valid[2])
