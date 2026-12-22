@@ -153,7 +153,7 @@ module henry_soc
    output logic [3:0]            l1d_state,
    output logic [3:0]            l2_state,
    output logic [3:0]            l2_rsp_state,
-   output logic [`LG_ROB_ENTRIES:0] inflight,
+   output logic [5:0]            inflight,   /* zero-extended: the AXI states word has 6 bits for it */
    output logic [31:0] dbg_rob_inflight,
    input  logic [19:0]           dbg_trace_index,
    output logic [63:0]           l1i_cache_accesses,
@@ -500,6 +500,9 @@ module henry_soc
                               1'b0, r_ext_flush_busy};
    assign ext_flush_cycles = {1'b0, r_ext_flush_last};
 
+   logic [`LG_ROB_ENTRIES:0] w_core_inflight;
+   assign inflight = 6'(w_core_inflight);
+
    /* the L1I FSM state is 4 bits; the debug register keeps the low 3 */
    logic [3:0] w_l1i_state4;
    assign l1i_state = w_l1i_state4[2:0];
@@ -579,7 +582,7 @@ module henry_soc
       .l2_cache_accesses(l2_cache_accesses),   .l2_cache_hits(l2_cache_hits),
       .got_break(got_break), .got_ud(got_ud), .got_bad_addr(got_bad_addr),
       .core_state(core_state), .l1i_state(w_l1i_state4), .l1d_state(l1d_state), .l2_state(l2_state), .l2_rsp_state(l2_rsp_state),
-      .inflight(inflight), .dbg_rob_inflight(dbg_rob_inflight), .epc(epc), .status_reg(status_reg), .badvaddr(badvaddr), .cause(cause), .cause_ip(cause_ip), .dbg_frozen(dbg_frozen), .dbg_wp_data(dbg_wp_data),
+      .inflight(w_core_inflight), .dbg_rob_inflight(dbg_rob_inflight), .epc(epc), .status_reg(status_reg), .badvaddr(badvaddr), .cause(cause), .cause_ip(cause_ip), .dbg_frozen(dbg_frozen), .dbg_wp_data(dbg_wp_data),
       .l1i_flush_done(), .l1d_flush_done(), .l2_flush_done(),
       .dma_inval_req(1'b0),   /* henry invalidates through the L2 snoop path */
       .dma_inval_addr('0),

@@ -173,7 +173,7 @@ module axi_is_the_worst_v1_0 #
    
    
 
-   wire [31:0] 					w_pc, w_pc2;
+   wire [63:0] 					w_pc, w_pc2;
    wire [6:0]					w_op, w_op2;
    
    wire 					w_pc_valid, w_pc2_valid;
@@ -305,10 +305,10 @@ module axi_is_the_worst_v1_0 #
    wire [511:0]					w_mem2_req_store_data, w_mem2_load_data;
    
    wire						w_memq_empty;
-   wire [5:0]					w_inflight;   /* soc drives LG_ROB_ENTRIES+1 = 5b; upper bit reads 0 */
+   wire [5:0]					w_inflight;
 
    wire [4:0]					w_reg_ptr0, w_reg_ptr1;
-   wire [31:0]					w_reg_data0, w_reg_data1;
+   wire [63:0]					w_reg_data0, w_reg_data1;
    wire						w_reg_val0, w_reg_val1;
    
    
@@ -430,9 +430,9 @@ module axi_is_the_worst_v1_0 #
 				       .rvstatus(w_rvstatus),
 				       .states(w_states),
 				       .sgi_mode(w_sgi_mode),				       
-				       .epc(w_epc64),
+				       .epc(w_epc),
 				       .status_reg(w_status_reg),
-				       .badvaddr(w_badvaddr64),
+				       .badvaddr(w_badvaddr),
 				       .wf_epc(w_wf_epc),
 				       .wf_badv(w_wf_badv),
 				       .wf_stat(w_wf_stat),
@@ -451,8 +451,8 @@ module axi_is_the_worst_v1_0 #
 				       .l1d_flush_done(w_l1d_flush_done),
 				       .l2_flush_done(w_l2_flush_done),				       
 				       .rv_mem_addr(w_axi_addr),
-				       .pc(w_pc),
-				       .pc2(w_pc2),
+				       .pc(w_pc[31:0]),
+				       .pc2(w_pc2[31:0]),
 				       .pc_valid(w_pc_valid),
 				       .pc2_valid(w_pc2_valid),
 				       .op(w_op),
@@ -468,10 +468,10 @@ module axi_is_the_worst_v1_0 #
 				       .mem_req_valid(w_mem_req_valid),				       
 				       
 				       .retire_reg_ptr(w_reg_ptr0),
-				       .retire_reg_data(w_reg_data0),
+				       .retire_reg_data(w_reg_data0[31:0]),
 				       .retire_reg_valid(w_reg_val0),
 				       .retire_reg_two_ptr(w_reg_ptr1),
-				       .retire_reg_two_data(w_reg_data1),
+				       .retire_reg_two_data(w_reg_data1[31:0]),
 				       .retire_reg_two_valid(w_reg_val1),
 
 				       
@@ -485,7 +485,7 @@ module axi_is_the_worst_v1_0 #
 				       .l1d_cache_hits(64'd0),
 				       .l2_cache_accesses(64'd0),
 				       .l2_cache_hits(64'd0),
-				       /*.l2_early_accesses(w_l2_early_accesses), */
+				       .l2_early_accesses(w_l2_early_accesses),
 				       .branch_faults('d0),
 				       .axi_busy(w_axi_busy),				       
 				       .dram_req_cnt(w_txn_cnt),
@@ -758,9 +758,9 @@ module axi_is_the_worst_v1_0 #
 	   .dbg_head_pc(w_dbg_head_pc),
 	   .dbg_head_status(w_dbg_head_status),
 	   .took_irq(),
-	   .epc(w_epc),
+	   .epc(w_epc64),
 	   .status_reg(w_status_reg),
-	   .badvaddr(w_badvaddr),
+	   .badvaddr(w_badvaddr64),
 	   .cause(w_cause),
 	   .dbg_frozen(w_dbg_frozen),
 	   .dbg_wp_data(w_dbg_wp_data),
@@ -770,6 +770,27 @@ module axi_is_the_worst_v1_0 #
 	   .l2_state(w_l2state),
 	   .l2_rsp_state(w_l2rsp_state),
 	   .inflight(w_inflight),
+	   /* co-sim / debug outputs that henry_tb reads; unused on the FPGA */
+	   .cause_ip(),
+	   .retire_fp_reg_ptr(),
+	   .retire_fp_reg_data(),
+	   .retire_fp_reg_valid(),
+	   .retire_fp_reg_two_ptr(),
+	   .retire_fp_reg_two_data(),
+	   .retire_fp_reg_two_valid(),
+	   .retire_fcr_reg_ptr(),
+	   .retire_fcr_reg_data(),
+	   .retire_fcr_reg_valid(),
+	   .retire_fcr_reg_two_ptr(),
+	   .retire_fcr_reg_two_data(),
+	   .retire_fcr_reg_two_valid(),
+	   .retire_op(),
+	   .retire_two_op(),
+	   .retire_load_addr(),
+	   .retire_load_addr_two(),
+	   .cp0_count(),
+	   .scsi_req_xfer_len(),
+	   .scsi_dma_done(),
 	   .dbg_rob_inflight(w_dbg_rob_inflight),
 	   .dbg_trace_index(w_trace_index),
 	   .dbg_trace_data(w_trace_data),
