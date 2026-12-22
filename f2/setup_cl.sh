@@ -50,6 +50,11 @@ cp "$F2"/constraints/cl_timing_user.xdc "$CL/build/constraints/cl_timing_user.xd
 BUILD="$(mktemp -d)"
 cp "$ROOT"/rtl/*.sv "$R9999"/*.sv "$R9999"/*.vh "$R9999"/convert_sv_to_v.py "$BUILD"/
 cp "$ROOT"/rtl/*.vh "$BUILD"/ 2>/dev/null || true
+# IP28=1: the Indigo2 board around the R10000 core, no Newport (its clock comes from
+# HENRY_CLK_MHZ through the wrapper, so no CORE_MHZ here)
+if [ -n "${IP28:-}" ]; then
+  : "${SV2V_DEFINES=ENABLE_DEBUG_WATCHPOINT ENABLE_R10000 ENABLE_IP28 DISABLE_NEWPORT}"
+fi
 ( cd "$BUILD" && SV2V_DEFINES="${SV2V_DEFINES-ENABLE_DEBUG_WATCHPOINT}" python3 convert_sv_to_v.py > sv2v.log 2>&1 )
 [ -s "$BUILD/mipscore.v" ] || { echo "setup_cl: sv2v produced no mipscore.v (see $BUILD/sv2v.log)" >&2; exit 1; }
 cp "$BUILD/mipscore.v" "$CL/design/"

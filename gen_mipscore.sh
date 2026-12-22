@@ -45,7 +45,7 @@ if [ -e "$SUB/.git" ]; then
   echo "[gen_mipscore] r9999 submodule @ $(git -C "$SUB" rev-parse --short HEAD 2>/dev/null) -- $(git -C "$SUB" log -1 --format=%s 2>/dev/null | cut -c1-60)"
 fi
 
-BUILD="${BUILD:-/tmp/henry_mipscore_build}"
+BUILD="${BUILD:-/tmp/henry_mipscore_build${IP28:+_ip28}}"   # per config: both can build at once
 rm -rf "$BUILD"; mkdir -p "$BUILD"
 
 cp "$ROOT"/rtl/*.sv   "$BUILD"/ 2>/dev/null || true
@@ -62,6 +62,12 @@ echo "[gen_mipscore] $(ls "$BUILD"/*.sv | wc -l) .sv + $(ls "$BUILD"/*.vh 2>/dev
 # and turned ON here for henry's active bug-hunt builds).  Override via the env:
 #   SV2V_DEFINES= ./gen_mipscore.sh      # production: watchpoint OFF, ports tie to 0
 #   SV2V_DEFINES="ENABLE_DEBUG_WATCHPOINT FOO" ./gen_mipscore.sh   # add more
+# IP28=1: the Indigo2 board (docs/ip28-bringup.md) around the R10000 core (44-bit VAs,
+# 64-entry JTLB, MIPS IV), no Newport, at 50 MHz (clk50.xdc: the 8254, RTC and RPSS
+# dividers follow CORE_MHZ).  The Indigo2 is R10000-only.
+if [ -n "${IP28:-}" ]; then
+  : "${SV2V_DEFINES=ENABLE_DEBUG_WATCHPOINT ENABLE_R10000 ENABLE_IP28 DISABLE_NEWPORT CORE_MHZ=50}"
+fi
 : "${SV2V_DEFINES=ENABLE_DEBUG_WATCHPOINT}"
 export SV2V_DEFINES
 echo "[gen_mipscore] sv2v extra defines: ${SV2V_DEFINES:-<none>}"
