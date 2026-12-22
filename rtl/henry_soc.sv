@@ -211,6 +211,8 @@ module henry_soc
    output logic [31:0]           gfx_perf_data,      // read 0x02: the selected counter half
    output logic                  gio_pend,           // debug: a load is waiting for the ARM
    output logic [31:0]           gio_pend_seq,
+   output logic [31:0]           enet_tx_prod,       // ENET TX completions published to the staging ring
+   output logic [31:0]           scsi_cq_prod,       // SCSI completions published to the staging ring
    output logic [47:0]           enet_station,       // programmed station MAC (for RX filter)
    output logic [7:0]            enet_rx_cmd,        // Seeq RX command (match mode)
    output logic [31:0]           enet_dbg,           // ENET shim debug viz (AXI PMU readback)
@@ -1175,6 +1177,7 @@ module henry_soc
       .dn_req_valid(w_eng_req_valid), .dn_req_addr(w_eng_req_addr), .dn_req_opcode(w_eng_req_opcode),
       .dn_req_store_data(w_eng_req_store_data), .dn_req_mask(w_eng_req_mask),
       .dn_rsp_valid(w_seng_rsp_valid), .dn_rsp_load_data(w_seng_rsp_load_data),
+      .tx_prod(enet_tx_prod), .scsi_cq_prod(scsi_cq_prod),
       .owner(w_dma_owner));
    assign scsi_dma_done    = w_eng_done;
    assign w_dma_owner_enet = (w_dma_owner != 2'd0);

@@ -138,7 +138,9 @@ module axi_is_the_worst_v1_0 #
     input wire [1:0] 				f2_ddr_rresp,
     input wire 					f2_ddr_rlast,
     input wire 					f2_ddr_rvalid,
-    output wire 				f2_ddr_rready
+    output wire 				f2_ddr_rready,
+    /* host interrupt sources: one toggle per event, henry clock (f2_irq.sv) */
+    output wire [5:0] 				f2_irq_tog
 `endif // HENRY_F2
     );
    wire [31:0] 					w_controlreg,w_baseaddr,w_status;
@@ -409,6 +411,7 @@ module axi_is_the_worst_v1_0 #
    wire [31:0]  w_ring_tx_cons, w_ring_rx_prod, w_ring_scsi_cq_cons, w_ring_scsi_rd_beats, w_ring_scsi_rd_seq;
    // ARM-served GIO window: S00_AXI doorbells <-> henry_soc
    wire [31:0]  w_gio_ans_lo, w_gio_ans_hi, w_gio_ans_seq, w_gio_cons, w_gio_prod, w_gio_pend_seq;
+   wire [31:0]  w_enet_tx_prod, w_scsi_cq_prod;
    wire [31:0]  w_vdma_stat0, w_vdma_stat1;   // MC VDMA usage counters (read 0x22/0x23)
    wire [4:0]   w_gfx_perf_sel;               // graphics-path counter select (write 0x24 [4:0])
    wire [31:0]  w_gfx_perf_data;              // selected counter half (read 0x02)
@@ -670,6 +673,17 @@ module axi_is_the_worst_v1_0 #
 	   m00_axi_wvalid, m00_axi_bready, m00_axi_arid, m00_axi_araddr, m00_axi_arlen,
 	   m00_axi_arsize, m00_axi_arburst, m00_axi_arlock, m00_axi_arcache, m00_axi_arprot,
 	   m00_axi_arqos, m00_axi_aruser, m00_axi_arvalid, m00_axi_rready} = 'd0;
+
+   f2_irq_events u_irq_events
+     (.clk(s00_axi_aclk),
+      .reset(w_reset),
+      .con_wptr(w_putchar_fifo_wptr),
+      .scsi_req_seq(w_scsi_req_seq),
+      .scsi_cq_prod(w_scsi_cq_prod),
+      .enet_tx_prod(w_enet_tx_prod),
+      .gio_prod(w_gio_prod),
+      .stopped(w_got_break | w_got_ud | w_got_bad_addr),
+      .tog(f2_irq_tog));
 `else
    // Instantiation of Axi Bus Interface M00_AXI
 
@@ -930,6 +944,8 @@ module axi_is_the_worst_v1_0 #
 	   .gio_ans_seq(w_gio_ans_seq),
 	   .gio_irq(w_gio_irq),
 	   .gio_prod(w_gio_prod),
+	   .enet_tx_prod(w_enet_tx_prod),
+	   .scsi_cq_prod(w_scsi_cq_prod),
 	   .vdma_stat0(w_vdma_stat0),
 	   .vdma_stat1(w_vdma_stat1),
 	   .gfx_perf_sel(w_gfx_perf_sel),

@@ -105,6 +105,8 @@ module dma_engine
    output logic [15:0]           dn_req_mask,
    input  logic                  dn_rsp_valid,
    input  logic [511:0]          dn_rsp_load_data,  // [127:0] for 16B ops, all 64B for VDMA pixel loads
+   output logic [31:0]           tx_prod,           // ENET TX completions published (moves after the write completes)
+   output logic [31:0]           scsi_cq_prod,      // SCSI completions published (likewise)
    output logic [1:0]            owner);            // channel of the access in flight (logging)
 
    /* staging layout (docs/arm-device-protocol.md) */
@@ -620,6 +622,8 @@ module dma_engine
      end // always_comb
 
    assign owner = t_own;
+   assign tx_prod = r_t_prod;
+   assign scsi_cq_prod = r_s_cq_prod;
 
    // ======================================================================
    //  SCSI channel

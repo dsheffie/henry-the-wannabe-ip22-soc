@@ -140,6 +140,8 @@ module cl_henry
    wire         w_h_rlast, w_h_rvalid, w_h_rready;
    wire [511:0] w_h_wdata, w_h_rdata;
 
+   wire [5:0]   w_irq_tog;
+
    axi_is_the_worst_v1_0 #(.HENRY_CLK_MHZ(`HENRY_CLK_MHZ)) u_henry
      (.s00_axi_aclk(w_henry_clk),
       .s00_axi_aresetn(r_henry_resetn),
@@ -240,7 +242,25 @@ module cl_henry
       .f2_ddr_rresp(w_h_rresp),
       .f2_ddr_rlast(w_h_rlast),
       .f2_ddr_rvalid(w_h_rvalid),
-      .f2_ddr_rready(w_h_rready));
+      .f2_ddr_rready(w_h_rready),
+      .f2_irq_tog(w_irq_tog));
+
+   // ---- host interrupts: henry's event toggles -> shell req/ack (f2_irq.sv) ----
+   /* held in reset until henry is out of reset (its toggles are then defined
+    * and zero), synchronized into the shell clock */
+   (* ASYNC_REG = "TRUE" *) logic r_henry_up_s1, r_henry_up_s2;
+   always_ff@(posedge clk_main_a0)
+     begin
+	r_henry_up_s1 <= r_henry_resetn;
+	r_henry_up_s2 <= r_henry_up_s1;
+     end
+
+   f2_irq_req #(.N(6)) u_irq
+     (.clk(clk_main_a0),
+      .reset(w_main_reset | ~r_henry_up_s2),
+      .tog(w_irq_tog),
+      .irq_req(cl_sh_apppf_irq_req),
+      .irq_ack(sh_cl_apppf_irq_ack));
 
    // ---- host DMA (PCIS) + henry -> DDR ----
    wire [15:0]  w_d_awid, w_d_arid, w_d_bid, w_d_rid;
@@ -447,7 +467,6 @@ module cl_henry
 `include "unused_flr_template.inc"
 `include "unused_pcim_template.inc"
 `include "unused_cl_sda_template.inc"
-`include "unused_apppf_irq_template.inc"
 
    assign tdo = 1'b0;
    assign {hbm_apb_paddr_1, hbm_apb_pprot_1, hbm_apb_psel_1, hbm_apb_penable_1,

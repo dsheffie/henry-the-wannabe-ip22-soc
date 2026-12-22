@@ -4,6 +4,8 @@
  *   3. Boot it the way the host driver does (base, mask, reset pulse, resume PC,
  *      wait for ready, run) and check its uncached store landed in DDR -> henry's
  *      fetches and store crossed into the shell clock and reached DDR.
+ *   4. Its console putchar raised exactly one host interrupt (irq 0) and the
+ *      character reads back through the OCL console registers.
  * Memory is big-endian MIPS: the word at byte address a occupies bytes a..a+3,
  * most significant byte first, and byte i of a PCIS beat is data[8i+7:8i]. */
 `include "common_base_test.svh"
@@ -20,6 +22,26 @@ module cl_henry_base_test();
    logic [63:0]  r_reg;
    int           r_errors;
    int           r_polls;
+   int           r_irqs [16];
+
+   /* count the shell's acks, one per interrupt delivered */
+   initial begin
+      foreach(r_irqs[i])
+	begin
+	   r_irqs[i] = 0;
+	end
+      forever
+	begin
+	   @(posedge tb.card.fpga.CL.clk_main_a0);
+	   for(int i = 0; i < 16; i++)
+	     begin
+		if(tb.card.fpga.CL.sh_cl_apppf_irq_ack[i] === 1'b1)
+		  begin
+		     r_irqs[i]++;
+		  end
+	     end
+	end
+   end
 
    /* put a big-endian 32-bit word at byte offset off of a 64-byte line */
    function automatic logic [511:0] put_be32(input logic [511:0] line,
@@ -67,9 +89,11 @@ module cl_henry_base_test();
       r_line = put_be32(r_line, 4,  32'h3508_2000);   // ori  t0, t0, 0x2000
       r_line = put_be32(r_line, 8,  32'h3c09_1234);   // lui  t1, 0x1234
       r_line = put_be32(r_line, 12, 32'h3529_5678);   // ori  t1, t1, 0x5678
-      r_line = put_be32(r_line, 16, 32'had09_0000);   // sw   t1, 0(t0)    (uncached, PA 0x08002000)
-      r_line = put_be32(r_line, 20, 32'h1000_ffff);   // b    .
-      r_line = put_be32(r_line, 24, 32'h0000_0000);   // nop
+      r_line = put_be32(r_line, 16, 32'h340a_0041);   // ori  t2, zero, 'A'
+      r_line = put_be32(r_line, 20, 32'h408a_3800);   // mtc0 t2, $7       (console putchar)
+      r_line = put_be32(r_line, 24, 32'had09_0000);   // sw   t1, 0(t0)    (uncached, PA 0x08002000)
+      r_line = put_be32(r_line, 28, 32'h1000_ffff);   // b    .
+      r_line = put_be32(r_line, 32, 32'h0000_0000);   // nop
       tb.poke_pcis(.addr(PROG_PA), .data(r_line), .strb({64{1'b1}}));
       tb.poke_pcis(.addr(STORE_PA), .data('0), .strb({64{1'b1}}));
       tb.peek_pcis(.addr(PROG_PA), .data(r_rd));
@@ -125,6 +149,35 @@ module cl_henry_base_test();
 
       tb.peek_ocl(.addr(64'h1c), .data(r_reg));
       $display("[%t] OCL reg 7 (last PC) = %08x", $realtime, r_reg[31:0]);
+
+      // ---- 4. console: the 'A' woke the host on irq 0 and reads back over OCL ----
+      tb.peek_ocl(.addr(64'he8), .data(r_reg));            // reg 0x3a: {rptr[7:4], wptr[3:0]}
+      $display("[%t] console fifo ptrs %02x, irq counts 0..5: %0d %0d %0d %0d %0d %0d", $realtime,
+	       r_reg[7:0], r_irqs[0], r_irqs[1], r_irqs[2], r_irqs[3], r_irqs[4], r_irqs[5]);
+      if(r_reg[3:0] == r_reg[7:4])
+	begin
+	   $error("console FIFO is empty: the putchar never arrived");
+	   r_errors++;
+	end
+      tb.peek_ocl(.addr(64'hec), .data(r_reg));            // reg 0x3b: the head character
+      if(r_reg[7:0] != 8'h41)
+	begin
+	   $error("console: expected 'A' (41), got %02x", r_reg[7:0]);
+	   r_errors++;
+	end
+      if(r_irqs[0] != 1)
+	begin
+	   $error("console: expected exactly 1 interrupt on irq 0, got %0d", r_irqs[0]);
+	   r_errors++;
+	end
+      for(int i = 1; i < 16; i++)
+	begin
+	   if(r_irqs[i] != 0)
+	     begin
+		$error("unexpected interrupt(s) on irq %0d: %0d", i, r_irqs[i]);
+		r_errors++;
+	     end
+	end
 
       tb.power_down();
       if(r_errors != 0)
