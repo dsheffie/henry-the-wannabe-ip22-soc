@@ -67,6 +67,17 @@ for f in "$CL"/verif/scripts/top.*.f; do
 done
 sed -i 's/-verilog_define XSDB_SLV_DIS/-verilog_define XSDB_SLV_DIS -verilog_define HENRY_F2/' \
   "$CL/build/scripts/synth_cl_henry.tcl"
+# sh_ddr instantiates the DDR4 controller IP: read it the way cl_mem_perf does (the
+# template leaves every read_ip commented, and XSIM never notices: it uses a DDR model)
+sed -i 's|^# read_ip ${HDK_IP_SRC_DIR}/cl_ddr4_32g/cl_ddr4_32g.xci$|read_ip [ list \\\n  ${HDK_IP_SRC_DIR}/cl_ddr4_32g/cl_ddr4_32g.xci \\\n  ${HDK_IP_SRC_DIR}/cl_ddr4_32g_ap/cl_ddr4_32g_ap.xci \\\n  ${HDK_IP_SRC_DIR}/cl_ddr4/cl_ddr4.xci \\\n  ${HDK_IP_SRC_DIR}/cl_ddr4_64g_ap/cl_ddr4_64g_ap.xci\n]|' \
+  "$CL/build/scripts/synth_cl_henry.tcl"
+grep -q "^read_ip \[ list" "$CL/build/scripts/synth_cl_henry.tcl" || { echo "setup_cl: failed to enable the DDR4 IP in the synth script" >&2; exit 1; }
+# sh_ddr also instantiates the AXI clock converter IP.  Without it synthesis dies inside
+# the encrypted sh_ddr ("Error generated from encrypted envelope") -- found by bisecting
+# cl_mem_perf's IP list on a build box
+sed -i 's|^# read_ip ${HDK_IP_SRC_DIR}/cl_axi_clock_converter/cl_axi_clock_converter.xci$|read_ip ${HDK_IP_SRC_DIR}/cl_axi_clock_converter/cl_axi_clock_converter.xci|; s|^# read_ip ${HDK_IP_SRC_DIR}/cl_axi_clock_converter_light/cl_axi_clock_converter_light.xci$|read_ip ${HDK_IP_SRC_DIR}/cl_axi_clock_converter_light/cl_axi_clock_converter_light.xci|' \
+  "$CL/build/scripts/synth_cl_henry.tcl"
+[ "$(grep -c '^read_ip ${HDK_IP_SRC_DIR}/cl_axi_clock_converter' "$CL/build/scripts/synth_cl_henry.tcl")" = 2 ] || { echo "setup_cl: failed to enable the AXI clock converter IP in the synth script" >&2; exit 1; }
 grep -q HENRY_F2 "$CL/verif/scripts/top.xsim.f" || { echo "setup_cl: failed to add HENRY_F2 to top.xsim.f" >&2; exit 1; }
 grep -q HENRY_F2 "$CL/build/scripts/synth_cl_henry.tcl" || { echo "setup_cl: failed to add HENRY_F2 to the synth script" >&2; exit 1; }
 

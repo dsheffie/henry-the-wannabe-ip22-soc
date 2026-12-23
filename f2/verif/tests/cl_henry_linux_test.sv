@@ -188,7 +188,8 @@ module cl_henry_linux_test();
 	begin
 	   $display("cl_henry_linux_test: %0d error(s)", r_errors);
 	end
-      report_pass_fail_status();
+      /* the kit passes on its own error_count: fold in this test's errors too */
+      report_pass_fail_status(r_errors == 0);
       $finish;
    end
 

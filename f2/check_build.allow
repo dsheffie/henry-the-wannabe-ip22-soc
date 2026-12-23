@@ -1,0 +1,17 @@
+# check_build.allow -- CRITICAL WARNINGs reviewed and accepted, one ERE per line.
+# Every entry needs a reason: what emits it and why the image still works.
+# sh_ddr instantiates only the cl_ddr4 variant; the synth script reads all four DDR4 IP variants
+# (as cl_mem_perf does), so the XDCs of the three UNUSED variants (the controllers, their
+# calibration MicroBlaze and its submodules) find no cells.  A missing XDC for cl_ddr4 itself still fails the gate.
+Designutils 20-1280\] Could not find module '[A-Za-z0-9_]+'\. The XDC file .*/cl_ip\.gen/sources_1/ip/cl_ddr4_(32g|32g_ap|64g_ap)/
+# Shell-owned IO, not the CL: the shell's PCIe reset pins' site properties are overwritten when the
+# shell DCP's placement is restored (the CL has no such ports).  Seen in the first full build;
+# not yet confirmed against a full cl_mem_perf build.
+Constraints 18-4866\] Site IOB_X0Y[0-9]+ had a top level port PCIE_(EP|RP)_PERSTN on sitetype net (IO|OUTBUF_O|PULL_PAD) which was overwritten!
+# AWS's own shell_stable cl_pins.xdc sets IOSTANDARD on GT terminals; Vivado ignores it.
+Vivado 12-1815\] Setting property 'IOSTANDARD' is not allowed for GT terminals\. \[.*/hdk/common/shell_stable/build/constraints/cl_pins\.xdc:[0-9]+\]
+# AWS documents this (hdk/docs/Clock_Recipes_User_Guide.md): a CL without AWS_CLK_GEN gets these and the
+# recipes are ignored.  henry makes its own clock with an MMCM off clk_main_a0, which the shell sets.
+CRITICAL WARNING: WRAPPER/CL/AWS_CLK_GEN/CLK_(GRP_A_EN_I\.CLK_MMCM_A_I|GRP_B_EN_I\.CLK_MMCM_B_I|GRP_C_EN_I\.CLK_MMCM_C_I|HBM_EN_I\.CLK_MMCM_HBM_I)/inst/CLK_CORE_DRP_I/clk_inst/mmcme4_adv_inst cell not found\. Clock recipe for this MMCM not applied\.
+# AWS's own small-shell floorplan XDC creates pblock_CL a second time; the existing pblock is kept.
+Vivado 12-795\] Pblock 'pblock_CL' already exists\. \[.*/hdk/common/shell_stable/build/constraints/small_shell_level_1_fp_cl\.xdc:[0-9]+\]

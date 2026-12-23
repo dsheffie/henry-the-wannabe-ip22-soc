@@ -26,6 +26,9 @@ module cl_henry
     );
 
 `include "cl_henry_defines.vh"
+/* the PCIe ids come only from the kit's cl_id_defines.vh: aws_build_dcp_from_cl.py
+ * writes the AFI manifest from that file, so the CL must drive the same values */
+`include "cl_id_defines.vh"
 
    // ---- henry clock: MMCM VCO = 250 MHz x 4 = 1 GHz, divided down ----
    localparam real HENRY_DIV = 1000.0 / `HENRY_CLK_MHZ;
@@ -67,14 +70,19 @@ module cl_henry
      end
    wire w_main_reset = ~r_main_resetn;
 
-   /* henry side: held until the shell is out of reset AND the MMCM has locked */
+   /* henry side: held until the shell is out of reset AND the MMCM has locked.  Each
+    * source gets its own synchronizer and the AND is taken after them: an AND in
+    * front of one synchronizer could glitch into a stray reset pulse (report_cdc CDC-10) */
    (* ASYNC_REG = "TRUE" *) logic r_henry_rst_s1, r_henry_rst_s2;
+   (* ASYNC_REG = "TRUE" *) logic r_henry_lock_s1, r_henry_lock_s2;
    logic r_henry_resetn;
    always_ff@(posedge w_henry_clk)
      begin
-	r_henry_rst_s1 <= r_main_resetn & w_mmcm_locked;
+	r_henry_rst_s1 <= r_main_resetn;
 	r_henry_rst_s2 <= r_henry_rst_s1;
-	r_henry_resetn <= r_henry_rst_s2;
+	r_henry_lock_s1 <= w_mmcm_locked;
+	r_henry_lock_s2 <= r_henry_lock_s1;
+	r_henry_resetn <= r_henry_rst_s2 & r_henry_lock_s2;
      end
 
    // ---- control registers: OCL (shell clock) -> henry's register file ----
