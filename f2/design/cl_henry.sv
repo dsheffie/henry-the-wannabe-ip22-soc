@@ -31,7 +31,13 @@ module cl_henry
 `include "cl_id_defines.vh"
 
    // ---- henry clock: MMCM VCO = 250 MHz x 4 = 1 GHz, divided down ----
+   /* CLKOUT0_DIVIDE_F moves in 1/8 steps: HENRY_MMCM_DIV names the divide exactly
+    * (6.5 -> 153.8 MHz, 5.75 -> 173.9 MHz) when 1000/HENRY_CLK_MHZ is not one */
+`ifdef HENRY_MMCM_DIV
+   localparam real HENRY_DIV = `HENRY_MMCM_DIV;
+`else
    localparam real HENRY_DIV = 1000.0 / `HENRY_CLK_MHZ;
+`endif
 
    wire w_mmcm_clk, w_mmcm_fb, w_mmcm_locked, w_henry_clk;
 

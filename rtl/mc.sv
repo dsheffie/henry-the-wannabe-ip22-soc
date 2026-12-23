@@ -66,6 +66,10 @@ module mc
    logic [31:0] r_cpu_control [0:1];
    logic [31:0] r_memcfg      [0:1];
    logic [31:0] r_cpu_mem_acc, r_gio_mem_acc, r_rpss_div, r_gio64_arb, r_rpss, r_eeprom_ctrl;
+   /* RPSS counts 100 ns ticks: add 10 per core clock and tick on reaching CLK_MHZ, exact
+    * for any integer CLK_MHZ (reading cycles / (CLK_MHZ/10) ran 2.6% fast at 154 MHz) */
+   logic [8:0]  r_rpss_acc, n_rpss_acc;
+   logic [31:0] n_rpss;
    /* error registers, held as the CPU sees them (MC spec 5.14-5.17); swapped on read
     * like every other register here */
    logic [31:0] r_cpu_err_addr, r_cpu_err_stat, r_gio_err_addr, r_gio_err_stat;
@@ -130,7 +134,7 @@ module mc
 `endif
            17'h00dc:                            x = r_gio_mem_acc;
            17'h0030:                            x = 32'h00000010;    // EEPROM: SDATAI high
-           17'h1004:                            x = r_rpss / 32'(CLK_MHZ / 10);  // RPSS: one tick per 100 ns
+           17'h1004:                            x = r_rpss;          // RPSS: one tick per 100 ns
            17'h00e0,17'h00e4:                   x = bswap32(r_cpu_err_addr);   // CPU_ERROR_ADDR
            17'h00e8,17'h00ec:                   x = bswap32(r_cpu_err_stat);   // CPU_ERROR_STAT
            17'h00f0,17'h00f4:                   x = bswap32(r_gio_err_addr);   // GIO_ERROR_ADDR
@@ -166,8 +170,20 @@ module mc
           rdata[32*i +: 32] = mc_rd(offs + 17'(4*i));
    end
 
+   always_comb
+     begin
+	n_rpss_acc = r_rpss_acc + 9'd10;
+	n_rpss = r_rpss;
+	if(n_rpss_acc >= 9'(CLK_MHZ))
+	  begin
+	     n_rpss_acc = n_rpss_acc - 9'(CLK_MHZ);
+	     n_rpss = r_rpss + 32'd1;
+	  end
+     end // always_comb
+
    always_ff @(posedge clk) begin
-      r_rpss <= reset ? 32'd0 : (r_rpss + 32'd1);
+      r_rpss <= reset ? 32'd0 : n_rpss;
+      r_rpss_acc <= reset ? 9'd0 : n_rpss_acc;
       if(reset) begin
          r_cpu_control[0] <= 32'd0; r_cpu_control[1] <= 32'd0;
          r_memcfg[0] <= MEMCFG0;    r_memcfg[1] <= 32'd0;
