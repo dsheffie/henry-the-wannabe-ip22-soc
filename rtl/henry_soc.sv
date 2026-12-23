@@ -843,7 +843,7 @@ module henry_soc
       .mem_req_mask(mem_req_mask),
       .mem_rsp_valid(mem_rsp_valid),           .mem_rsp_load_data(mem_rsp_load_data),
       .mem_rsp_bad(mem_rsp_bad));
-   mem_arbiter #(.N(2), .NSLOT(3), .LG_N(1), .SLOT_MAP(3'b100), .DW(512)) u_arb1
+   mem_arbiter #(.N(2), .NSLOT(3), .LG_N(1), .SLOT_MAP(3'b100), .DW(512), .REG_OUT(1'b1)) u_arb1
      (.clk(clk), .reset(reset),
       .m_req_valid     ({w_trace_req_valid,      w_m1_req_valid}),
 `ifdef ENABLE_IP28

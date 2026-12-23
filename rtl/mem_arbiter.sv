@@ -21,7 +21,8 @@ module mem_arbiter
     parameter int                       NSLOT    = 4,        // round-robin slots (sum of weights)
     parameter int                       LG_N     = 1,        // bits to index a master
     parameter [NSLOT*LG_N-1:0]          SLOT_MAP = 4'b1000,  // slot s owner = SLOT_MAP[s*LG_N +: LG_N]
-    parameter int                       DW       = 128)      // data width (512 for the 64B-burst lane)
+    parameter int                       DW       = 128,      // data width (512 for the 64B-burst lane)
+    parameter bit                       REG_OUT  = 1'b0)     // drive the DRAM port from flops (+1 cycle/req)
    (input  logic                        clk,
     input  logic                        reset,
     // packed per-master request channels (master m = bits [m*W +: W])
@@ -109,11 +110,49 @@ module mem_arbiter
    end
 
    // request mux -- variable base (the allowed use of +:)
-   assign mem_req_valid      = ((r_arb_state == ARB_IDLE) & w_any_req) | (r_arb_state == ARB_BUSY);
-   assign mem_req_addr       = m_req_addr      [w_cur_owner*`PA_WIDTH +: `PA_WIDTH];
-   assign mem_req_store_data = m_req_store_data[w_cur_owner*DW        +: DW];
-   assign mem_req_opcode     = m_req_opcode    [w_cur_owner*5         +: 5];
-   assign mem_req_mask       = m_req_mask      [w_cur_owner*16        +: 16];
+   wire [`PA_WIDTH-1:0] w_sel_addr       = m_req_addr      [w_cur_owner*`PA_WIDTH +: `PA_WIDTH];
+   wire [DW-1:0]        w_sel_store_data = m_req_store_data[w_cur_owner*DW        +: DW];
+   wire [4:0]           w_sel_opcode     = m_req_opcode    [w_cur_owner*5         +: 5];
+   wire [15:0]          w_sel_mask       = m_req_mask      [w_cur_owner*16        +: 16];
+
+   generate
+      if(REG_OUT) begin : g_reg_out
+         /* the granted request is latched at the grant and the port is driven from the
+          * flops, so the master's request logic does not chain into the DRAM port.  Safe
+          * because a master holds its request stable until its response; valid now rises
+          * in BUSY only (a cycle after the grant) and still drops in TURN. */
+         logic [`PA_WIDTH-1:0] r_req_addr;
+         logic [DW-1:0]        r_req_store_data;
+         logic [4:0]           r_req_opcode;
+         logic [15:0]          r_req_mask;
+         always_ff @(posedge clk) begin
+            if(reset) begin
+               r_req_addr       <= '0;
+               r_req_store_data <= '0;
+               r_req_opcode     <= '0;
+               r_req_mask       <= '0;
+            end
+            else if((r_arb_state == ARB_IDLE) && (n_arb_state == ARB_BUSY)) begin
+               r_req_addr       <= w_sel_addr;
+               r_req_store_data <= w_sel_store_data;
+               r_req_opcode     <= w_sel_opcode;
+               r_req_mask       <= w_sel_mask;
+            end
+         end
+         assign mem_req_valid      = (r_arb_state == ARB_BUSY);
+         assign mem_req_addr       = r_req_addr;
+         assign mem_req_store_data = r_req_store_data;
+         assign mem_req_opcode     = r_req_opcode;
+         assign mem_req_mask       = r_req_mask;
+      end
+      else begin : g_comb_out
+         assign mem_req_valid      = ((r_arb_state == ARB_IDLE) & w_any_req) | (r_arb_state == ARB_BUSY);
+         assign mem_req_addr       = w_sel_addr;
+         assign mem_req_store_data = w_sel_store_data;
+         assign mem_req_opcode     = w_sel_opcode;
+         assign mem_req_mask       = w_sel_mask;
+      end
+   endgenerate
 
    // response: 1-hot to the latched owner during BUSY
    always_comb begin
