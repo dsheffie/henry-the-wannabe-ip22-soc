@@ -390,6 +390,11 @@ module axi_is_the_worst_v1_0_S00_AXI #
 	  end // else: !if(S_AXI_ARESETN==1'b0 || slv_reg4[0])
      end // always@ (posedge S_AXI_ACLK )
 
+   /* ENABLE_GPR_SHADOW: a 32x32 copy of the GPRs, written at retire, read at 0x0E.
+    * Two write ports keep it out of LUTRAM: ~1K flops plus a 32:1 mux, and it keeps
+    * the whole ROB retire-data path alive (~1.3K more flops).  Off by default --
+    * that is enough to make a 100 MHz Ultra96 build unroutable; 0x0E reads 0. */
+`ifdef ENABLE_GPR_SHADOW
    reg [31:0] r_arch_regs [31:0];
    
    always@(posedge S_AXI_ACLK )
@@ -403,6 +408,10 @@ module axi_is_the_worst_v1_0_S00_AXI #
 	     r_arch_regs[retire_reg_two_ptr] <= retire_reg_two_data;
 	  end
      end // always@ (posedge S_AXI_ACLK )
+   wire [31:0] w_arch_reg_rd = r_arch_regs[slv_reg14[4:0]];
+`else
+   wire [31:0] w_arch_reg_rd = 32'd0;
+`endif
 
 
    
@@ -1369,13 +1378,21 @@ module axi_is_the_worst_v1_0_S00_AXI #
    // Slave register read enable is asserted when valid address is available
    // and the slave is ready to accept the read address.
    assign slv_reg_rden = axi_arready & S_AXI_ARVALID & ~axi_rvalid;
+   /* HENRY_DEBUG (off by default): the perf counters and debug readbacks below
+    * (gfx perf, AXI busy/read/write counts, HW_TOPDOWN PMU, cache hit counts, trace /
+    * ROB-head / ROB-inflight / watchpoint / wild-fault / VDMA / SCSI-debug views).  Off,
+    * they read 0 and synthesis trims the logic feeding them; the run, watchdog and
+    * device-mailbox registers are not gated.  gen_mipscore.sh adds the `define to the
+    * hdl/ copy of this file when HENRY_DEBUG is in SV2V_DEFINES. */
    always @(*)
      begin
 	// Address decoding for reading registers
 	case ( axi_araddr[ADDR_LSB+OPT_MEM_ADDR_BITS:ADDR_LSB] )
 	  6'h00   : reg_data_out <= r_insn_cnt[31:0];
 	  6'h01   : reg_data_out <= status;
+`ifdef HENRY_DEBUG
 	  6'h02   : reg_data_out <= gfx_perf_data;                     // graphics-path counter (select = write 0x24)
+`endif
 	  6'h03   : reg_data_out <= rvstatus;
 	  6'h04   : reg_data_out <= slv_reg4; //control
 	  6'h05   : reg_data_out <= 32'd0;
@@ -1387,16 +1404,19 @@ module axi_is_the_worst_v1_0_S00_AXI #
 	  6'h0B   : reg_data_out <= epc;//
 	  6'h0C   : reg_data_out <= badvaddr;
 	  6'h0D   : reg_data_out <= states;
-	  6'h0E   : reg_data_out <= r_arch_regs[slv_reg14[4:0]];
+	  6'h0E   : reg_data_out <= w_arch_reg_rd;
 	  6'h0F   : reg_data_out <= rv_mem_addr;
+`ifdef HENRY_DEBUG
 	  6'h10   : reg_data_out <= r_axi_busy_cnt[31:0];
 	  6'h11   : reg_data_out <= r_axi_busy_cnt[63:32];
 	  6'h12   : reg_data_out <= axi_reads[31:0];
 	  6'h13   : reg_data_out <= axi_reads[63:32];
 	  6'h14   : reg_data_out <= axi_writes[31:0];
 	  6'h15   : reg_data_out <= axi_writes[63:32];
+`endif
 	  6'h16   : reg_data_out <= status_reg;
 	  6'h17   : reg_data_out <= slv_reg23;
+`ifdef HENRY_DEBUG
 	  6'h18   : reg_data_out <= dbg_trace_data;
 	  6'h19   : reg_data_out <= {16'd0, dbg_trace_wptr};
 	  6'h1A   : reg_data_out <= dbg_head_pc;      // ROB head PC (was slv_reg26 scratch)
@@ -1405,30 +1425,41 @@ module axi_is_the_worst_v1_0_S00_AXI #
 	  6'h1D   : reg_data_out <= wf_epc;  // wild-fault EPC (poison deref site)
 	  6'h1E   : reg_data_out <= wf_badv;  // wild-fault BadVaddr = poison pointer P
 	  6'h1F   : reg_data_out <= wf_stat;  // {wild-fault count[15:0],11'd0,cause[4:0]}
+`endif
 	  6'h20   : reg_data_out <= gio_prod;                          // GIO window: records published
 	  6'h21   : reg_data_out <= {gio_pend, gio_pend_seq[30:0]};   // GIO window: held load
+`ifdef HENRY_DEBUG
 	  6'h22   : reg_data_out <= vdma_stat0;                        // MC VDMA usage: {non-fill starts, last mode}
 	  6'h23   : reg_data_out <= vdma_stat1;                        // MC VDMA usage: {fill starts, other DMA reg writes}
+`endif
 	  /* the ARM-requested whole-cache flush (debug): 0x24[31:1] = cycles the last
 	   * flush took, 0x25[31:16] = flushes completed, 0x25[1] = a flush is running.
 	   * Bit 0 of both was a beat-FIFO flag (retired); it reads 0. */
+`ifdef HENRY_DEBUG
 	  6'h24   : reg_data_out <= {ext_flush_cycles[30:0], 1'b0};
+`endif
 	  6'h25   : reg_data_out <= {ext_flush_stat[31:16], ext_flush_stat[15:2], ext_flush_stat[0], 1'b0};   // {flushes done, page-drop dirty lines, flush busy, 0}
 	  6'h26   : reg_data_out <= {12'd0, cur_asid, trace_overflow, dbg_frozen, l2_flush_done, l1i_flush_done, l1d_flush_done, cause};  // bit11=deep-trace overflow, [19:12]=cur_asid
+`ifdef HENRY_DEBUG
 	  6'h27   : reg_data_out <= dbg_wp_data;  /* was r_last_retire; overloaded for store-value capture */
+`endif
 	  6'h28   : reg_data_out <= r_insn_cnt[31:0];
 	  6'h29   : reg_data_out <= r_insn_cnt[63:32];
 	  6'h2A   : reg_data_out <= r_cycle[31:0];
 	  6'h2B   : reg_data_out <= r_cycle[63:32];
+`ifdef HENRY_DEBUG
 	  6'h2C   : reg_data_out <= pmu_data;                  // HW_TOPDOWN counter half (select = write 0x25); was l1i_cache_accesses[31:0], tied 0
+`endif
 	  /* REPURPOSED: all 64 read regs were allocated, and the UPPER half of these
 	   * counters is dead weight -- we measure RATES over ~30s windows and a 32-bit
 	   * counter at ~4M events/s wraps in ~1000s.  Trading three unused high halves
 	   * for the three counters that were wired but never exposed at all, so CPI can
 	   * be decomposed without an IP re-package (widening the reg space needs one). */
+`ifdef HENRY_DEBUG
 	  6'h2D   : reg_data_out <= l1d_cache_accesses[31:0];   // was l1i_cache_accesses[63:32]
 	  6'h2E   : reg_data_out <= l1i_cache_hits[31:0];
 	  6'h2F   : reg_data_out <= l1d_cache_hits[31:0];       // was l1i_cache_hits[63:32]
+`endif
 	  // SCSI request mailbox (was L1D/L2 cache perf counters): PS reads the pending
 	  // command here; 0x30 is the doorbell (++ per command) the ARM polls.
 	  6'h30   : reg_data_out <= scsi_req_seq;
@@ -1437,12 +1468,16 @@ module axi_is_the_worst_v1_0_S00_AXI #
 	  6'h33   : reg_data_out <= scsi_req_cdb[95:64];
 	  6'h34   : reg_data_out <= scsi_req_nbdp;
 	  6'h35   : reg_data_out <= {15'd0, scsi_req_to_device, scsi_req_lun, scsi_req_dest};
+`ifdef HENRY_DEBUG
 	  6'h36   : reg_data_out <= l2_cache_hits[31:0];
 	  6'h37   : reg_data_out <= l2_cache_accesses[31:0];    // was l2_cache_hits[63:32]
+`endif
 	  // 0x38 repurposed (was branch_faults[31:0]) -> SCSI shim debug viz.
 	  // [31:28]=#resets [27:22]=#SASR-reads [21:16]=#SCMD-wr [15:10]=#SASR-wr
 	  // [9:8]=phase [7]=CIP [6]=BSY [5]=INTRQ [4:0]=SASR pointer
+`ifdef HENRY_DEBUG
 	  6'h38   : reg_data_out <= scsi_dbg;
+`endif
 	  6'h39   : reg_data_out <= enet_tx_req_seq;         // ENET TX doorbell (was branch_faults[63:32])
 	  6'h3A   : reg_data_out <= {23'd0, scc_rx_full, putchar_fifo_rptr, putchar_fifo_wptr};
 	  6'h3B   : reg_data_out <= {24'd0, putchar_fifo_out};

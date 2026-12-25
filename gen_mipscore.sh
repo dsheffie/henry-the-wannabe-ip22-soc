@@ -57,18 +57,20 @@ cp "$ROOT"/r9999/convert_sv_to_v.py "$BUILD"/
 echo "[gen_mipscore] $(ls "$BUILD"/*.sv | wc -l) .sv + $(ls "$BUILD"/*.vh 2>/dev/null | wc -l) .vh -> sv2v"
 
 # henry-specific sv2v -D defines, injected at build time so the r9999 submodule's
-# machine.vh can stay == origin/main (no committed ENABLE_DEBUG_WATCHPOINT -> the
-# on-silicon store-tracer/watchpoint interface is present as tied-off ports on main,
-# and turned ON here for henry's active bug-hunt builds).  Override via the env:
-#   SV2V_DEFINES= ./gen_mipscore.sh      # production: watchpoint OFF, ports tie to 0
-#   SV2V_DEFINES="ENABLE_DEBUG_WATCHPOINT FOO" ./gen_mipscore.sh   # add more
+# machine.vh can stay == origin/main.  The default is a production build: no debug
+# infra.  HENRY_DEBUG turns it all on (machine.vh: HW_TOPDOWN + the watchpoint; the
+# S00 wrapper: perf counters and debug readbacks); ENABLE_GPR_SHADOW adds the 32x32
+# GPR copy read at 0x0E.  Both make a 100 MHz Ultra96 build hard to route.
+#   ./gen_mipscore.sh                                  # production
+#   SV2V_DEFINES="HENRY_DEBUG" ./gen_mipscore.sh       # debug / perf-counter build
+#   SV2V_DEFINES="HENRY_DEBUG ENABLE_GPR_SHADOW" ./gen_mipscore.sh
 # IP28=1: the Indigo2 board (docs/ip28-bringup.md) around the R10000 core (44-bit VAs,
 # 64-entry JTLB, MIPS IV), no Newport, at 50 MHz (clk50.xdc: the 8254, RTC and RPSS
 # dividers follow CORE_MHZ).  The Indigo2 is R10000-only.
 if [ -n "${IP28:-}" ]; then
-  : "${SV2V_DEFINES=ENABLE_DEBUG_WATCHPOINT ENABLE_R10000 ENABLE_IP28 DISABLE_NEWPORT CORE_MHZ=50}"
+  : "${SV2V_DEFINES=ENABLE_R10000 ENABLE_IP28 DISABLE_NEWPORT CORE_MHZ=50}"
 fi
-: "${SV2V_DEFINES=ENABLE_DEBUG_WATCHPOINT}"
+: "${SV2V_DEFINES=}"
 export SV2V_DEFINES
 echo "[gen_mipscore] sv2v extra defines: ${SV2V_DEFINES:-<none>}"
 ( cd "$BUILD" && python3 convert_sv_to_v.py )
@@ -82,5 +84,16 @@ echo "[gen_mipscore] wrote hdl/mipscore.v ($(wc -c < "$ROOT"/hdl/mipscore.v) byt
 # repo's hdl/ is pure build output (mipscore.v is gitignored there) and the axi
 # wrapper edits (e.g. the SCC Rx path) live under version control we actually use.
 cp "$ROOT"/ip_hdl/*.v "$ROOT"/hdl/
+# the wrappers are plain Verilog (not sv2v'd): carry the wrapper-side defines in
+for d in HENRY_DEBUG ENABLE_GPR_SHADOW; do
+  case " $SV2V_DEFINES " in
+    *" $d "*)
+      for f in "$ROOT"/hdl/axi_is_the_worst_v1_0*.v; do
+        sed -i "1i \`define $d 1" "$f"
+      done
+      echo "[gen_mipscore] wrappers: \`define $d"
+      ;;
+  esac
+done
 echo "[gen_mipscore] copied $(ls "$ROOT"/ip_hdl/*.v | wc -l) AXI IP wrapper file(s) ip_hdl/ -> hdl/"
 echo "[gen_mipscore] modules: $(grep -oE 'module (henry_soc|ioc|mc|hpc3|core_l1d_l1i)' "$ROOT"/hdl/mipscore.v | sort -u | tr '\n' ' ')"
